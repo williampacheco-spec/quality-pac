@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Quality PAC — InvOps Brasil</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Press Start 2P',monospace;}
+
+#wrapper{display:flex;flex-direction:column;align-items:center;}
+#hud{width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:center;
+  padding:8px 14px;background:#000;border-bottom:2px solid #1a1aff;font-size:9px;}
+#hud .sc{color:#ffff00;}
+#hud .lv{color:#ff4444;letter-spacing:2px;}
+#hud .di{color:#00d4ff;font-size:7px;}
+
+canvas{display:block;cursor:none;image-rendering:pixelated;}
+
+/* Screens */
+.screen{display:none;position:fixed;inset:0;background:#000;
+  flex-direction:column;align-items:center;justify-content:center;
+  z-index:100;padding:24px;text-align:center;overflow-y:auto;}
+.screen.on{display:flex;}
+
+.ptitle{color:#ffff00;text-shadow:0 0 20px #ffff00,0 0 40px #ff8800;
+  font-size:clamp(16px,5vw,32px);line-height:1.8;margin-bottom:12px;}
+.psub{color:#00d4ff;font-size:9px;margin:6px 0;line-height:1.8;}
+
+.pbtn{font-family:'Press Start 2P',monospace;font-size:10px;padding:12px 22px;
+  background:#000;border:2px solid #ffff00;color:#ffff00;
+  cursor:pointer;margin:6px;transition:all .12s;text-transform:uppercase;letter-spacing:1px;}
+.pbtn:hover{background:#ffff00;color:#000;box-shadow:0 0 20px #ffff00;}
+.pbtn.g{border-color:#00ff88;color:#00ff88;}
+.pbtn.g:hover{background:#00ff88;color:#000;box-shadow:0 0 20px #00ff88;}
+.pbtn.r{border-color:#ff4444;color:#ff4444;}
+
+input.pinput{font-family:'Press Start 2P',monospace;font-size:10px;
+  padding:10px 14px;background:#000;border:2px solid #00d4ff;
+  color:#fff;outline:none;width:260px;margin:8px 0;}
+input.pinput:focus{border-color:#ffff00;box-shadow:0 0 10px #ffff00;}
+
+.dbtn{font-family:'Press Start 2P',monospace;font-size:8px;
+  padding:8px 12px;background:#000;border:1px solid #333;
+  color:#666;cursor:pointer;margin:3px;transition:all .12s;}
+.dbtn:hover,.dbtn.on{border-color:#00ff88;color:#00ff88;background:rgba(0,255,136,0.08);}
+.dconfirm{font-size:7px;color:#00ff88;min-height:14px;margin:6px 0;}
+
+/* Question overlay */
+#qover{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.93);
+  z-index:200;flex-direction:column;align-items:center;justify-content:center;padding:16px;}
+#qover.on{display:flex;}
+.qbox{background:#000;border:3px solid #ffff00;max-width:540px;width:100%;
+  padding:20px;box-shadow:0 0 40px rgba(255,255,0,0.3);}
+.qtop{font-size:8px;color:#00d4ff;letter-spacing:2px;margin-bottom:14px;
+  border-bottom:1px solid #222;padding-bottom:8px;}
+.qtext{font-size:10px;color:#fff;line-height:2.2;margin-bottom:18px;}
+.qopts{display:flex;flex-direction:column;gap:7px;}
+.qopt{font-family:'Press Start 2P',monospace;font-size:8px;padding:10px 12px;
+  background:#0a0a0a;border:1px solid #333;color:#aaa;
+  cursor:pointer;text-align:left;transition:all .12s;
+  display:flex;gap:10px;align-items:flex-start;line-height:1.8;}
+.qopt:hover:not(:disabled){border-color:#ffff00;color:#ffff00;background:rgba(255,255,0,0.05);}
+.qopt.ok{border-color:#00ff88;background:rgba(0,255,136,0.08);color:#00ff88;}
+.qopt.no{border-color:#ff4444;background:rgba(255,68,68,0.08);color:#ff4444;}
+.qfb{margin-top:14px;padding:10px;font-size:8px;line-height:2;display:none;}
+.qfb.ok{border:1px solid #00ff88;color:#00ff88;}
+.qfb.no{border:1px solid #ff4444;color:#ff4444;}
+
+/* Mobile controls */
+#dpad{display:none;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+  z-index:150;user-select:none;}
+.dpad-row{display:flex;justify-content:center;}
+.dpad-btn{width:56px;height:56px;background:rgba(255,255,255,0.08);
+  border:2px solid rgba(255,255,255,0.2);border-radius:8px;
+  font-size:18px;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;margin:2px;active-background:rgba(255,255,0,0.3);}
+.dpad-btn:active{background:rgba(255,255,0,0.25);border-color:#ffff00;}
+
+/* Floating score */
+#floatmsg{position:fixed;font-family:'Press Start 2P',monospace;font-size:14px;
+  color:#ffff00;text-shadow:0 0 10px #ffff00;pointer-events:none;
+  z-index:300;opacity:0;transition:opacity .3s;top:50%;left:50%;transform:translate(-50%,-50%);}
+
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.blink{animation:blink .8s infinite;}
+</style>
+</head>
+<body>
+<div id="floatmsg"></div>
+
+<!-- INTRO -->
+<div class="screen on" id="s-intro">
+  <div style="font-size:7px;color:#00d4ff;letter-spacing:3px;margin-bottom:16px;">INVOPS BRASIL · PACK QUALITY</div>
+  <div class="ptitle">QUALITY<br/>PAC</div>
+  <div class="psub">Come as pistas certas.<br/>Fuja dos fantasmas do erro.</div>
+  <div style="font-size:7px;color:#444;margin:16px 0;line-height:2;">
+    🟡 PONTO = 10 PTS &nbsp;|&nbsp; 🟢 PISTA ? = PERGUNTA<br/>
+    ❓ ACERTO = +100 PTS &nbsp;|&nbsp; ✗ ERRO = -1 VIDA<br/>
+    👻 FANTASMA = -1 VIDA
+  </div>
+  <button class="pbtn" onclick="go('s-name')">▶ INICIAR</button>
+</div>
+
+<!-- NOME -->
+<div class="screen" id="s-name">
+  <div class="ptitle" style="font-size:16px;margin-bottom:20px;">IDENTIFICAÇÃO</div>
+  <div style="font-size:8px;color:#888;margin-bottom:8px;">NOME DO ANALISTA:</div>
+  <input class="pinput" id="pname" placeholder="Seu nome..." maxlength="14"
+    onkeydown="if(event.key==='Enter')tryStart()"/>
+  <div style="font-size:8px;color:#888;margin:14px 0 6px;">DISTRITO:</div>
+  <div id="dbtns" style="display:flex;flex-wrap:wrap;justify-content:center;max-width:360px;">
+    <button class="dbtn" onclick="selD(this,'Mule Account')">MULE ACCOUNT</button>
+    <button class="dbtn" onclick="selD(this,'Identity Fraud')">IDENTITY FRAUD</button>
+    <button class="dbtn" onclick="selD(this,'Victims Prevention')">VICTIMS PREV.</button>
+    <button class="dbtn" onclick="selD(this,'Gamers')">GAMERS</button>
+    <button class="dbtn" onclick="selD(this,'Transactional')">TRANSACTIONAL</button>
+  </div>
+  <div class="dconfirm" id="dconf"></div>
+  <button class="pbtn g" onclick="tryStart()" style="margin-top:10px;">JOGAR ▶</button>
+  <div id="nerr" style="font-size:7px;color:#ff4444;min-height:14px;margin-top:6px;"></div>
+</div>
+
+<!-- GAME UI -->
+<div id="gui" style="display:none;flex-direction:column;align-items:center;">
+  <div id="hud">
+    <div class="sc">SCORE <span id="hsc">0</span></div>
+    <div class="di" id="hdi"></div>
+    <div class="lv" id="hlv">♥♥♥</div>
+  </div>
+  <div style="position:relative;">
+    <canvas id="gc"></canvas>
+  </div>
+  <div style="width:100%;max-width:560px;padding:5px 14px;background:#000;
+    border-top:1px solid #1a1aff;font-size:7px;color:#333;
+    display:flex;justify-content:space-between;">
+    <span>SETAS: MOVER</span>
+    <span id="hname" style="color:#ffff00;"></span>
+    <span>PISTAS: <span id="hdots" style="color:#00ff88;">0</span></span>
+  </div>
+</div>
+
+<!-- MOBILE DPAD -->
+<div id="dpad">
+  <div class="dpad-row"><div class="dpad-btn" ontouchstart="setDir(0,-1)">▲</div></div>
+  <div class="dpad-row">
+    <div class="dpad-btn" ontouchstart="setDir(-1,0)">◀</div>
+    <div class="dpad-btn" style="opacity:0;pointer-events:none;"></div>
+    <div class="dpad-btn" ontouchstart="setDir(1,0)">▶</div>
+  </div>
+  <div class="dpad-row"><div class="dpad-btn" ontouchstart="setDir(0,1)">▼</div></div>
+</div>
+
+<!-- QUESTION -->
+<div id="qover">
+  <div class="qbox">
+    <div class="qtop">🔍 PISTA ENCONTRADA — RESPONDA PARA CONTINUAR</div>
+    <div class="qtext" id="qtext"></div>
+    <div class="qopts" id="qopts"></div>
+    <div class="qfb" id="qfb"></div>
+    <button class="pbtn g" id="qnext" style="display:none;margin-top:14px;" onclick="closeQ()">CONTINUAR ▶</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="screen" id="s-over">
+  <div class="ptitle" style="color:#ff4444;font-size:22px;">GAME OVER</div>
+  <div class="psub" style="margin:12px 0;">Os fantasmas do erro te alcançaram!</div>
+  <div style="font-size:9px;color:#ffff00;margin:6px;">SCORE: <span id="osc"></span></div>
+  <div style="font-size:8px;color:#00ff88;margin:6px;">ACERTOS: <span id="oacc"></span></div>
+  <button class="pbtn" onclick="restart()" style="margin-top:16px;">↺ TENTAR NOVAMENTE</button>
+  <button class="pbtn r" onclick="go('s-name')" style="margin-top:6px;">✦ TROCAR ANALISTA</button>
+</div>
+
+<!-- WIN -->
+<div class="screen" id="s-win">
+  <div style="font-size:36px;margin-bottom:12px;" class="blink">🏆</div>
+  <div class="ptitle" style="font-size:18px;">FASE CONCLUÍDA!</div>
+  <div class="psub">Todas as pistas coletadas!</div>
+  <div style="font-size:9px;color:#ffff00;margin:8px;">SCORE: <span id="wsc"></span></div>
+  <div style="font-size:8px;color:#00ff88;margin:6px;">ACERTOS: <span id="wacc"></span> / <span id="wtot"></span></div>
+  <div id="wrank" style="font-size:8px;color:#ff8800;margin:14px;padding:10px;border:2px solid #ff8800;line-height:2;"></div>
+  <button class="pbtn g" onclick="restart()">▶ JOGAR NOVAMENTE</button>
+  <button class="pbtn" onclick="go('s-name')" style="margin-top:6px;">✦ TROCAR ANALISTA</button>
+</div>
+
+<script>
+// ─────────────── PERGUNTAS ───────────────
+const DQ = {
+  "Mule Account":[
+    {q:"Por que o registro do MO é obrigatório mesmo com a decisão de bloqueio correta?",
+     opts:["Não é obrigatório se a decisão estiver certa","Garante rastreabilidade e aprendizado para toda a operação","É apenas formalidade burocrática","Só é exigido acima de R$10.000"],
+     c:1,fb:"O MO é parte fundamental do processo — sem ele o caso é NOK mesmo com decisão certa."},
+    {q:"Qual é o MO típico de uma conta mula?",
+     opts:["Compras no exterior frequentes","Receber valores e redistribuir rapidamente para outras contas","Saques noturnos em caixas eletrônicos","Múltiplos logins em dispositivos diferentes"],
+     c:1,fb:"Conta mula = entrada e redistribuição rápida de valores para dificultar rastreamento."},
+    {q:"Qual evidência é mais relevante ao documentar um caso de Mule Account?",
+     opts:["Selfie do onboarding","Histórico de transferências com padrão de redistribuição","Número de logins na semana","Modelo do celular usado"],
+     c:1,fb:"O padrão de movimentação financeira é a evidência central do MO de Mule Account."},
+    {q:"O que torna uma contestação julgada procedente?",
+     opts:["Aprovação prévia do IC4","Evidência técnica que contradiz o critério apontado","Ter mais de 1 ano na operação","O caso ter gerado prejuízo financeiro"],
+     c:1,fb:"Contestação procedente = evidência técnica sólida mostrando que o critério foi atendido."},
+  ],
+  "Identity Fraud":[
+    {q:"Qual é o primeiro passo essencial em casos de Identity Fraud?",
+     opts:["Bloquear o cliente imediatamente","Verificar consistência de dispositivo e localização com o histórico do cliente","Escalar para o IC4 sem análise","Aguardar mais transações para confirmar"],
+     c:1,fb:"Verificar consistência de dispositivo/localização distingue o cliente legítimo do fraudador."},
+    {q:"O que diferencia Identity Fraud de Mule Account?",
+     opts:["O valor das transações envolvidas","Em Identity Fraud um terceiro usa a identidade sem conhecimento da vítima","O distrito de atuação do analista","O tipo de produto bancário utilizado"],
+     c:1,fb:"Identity Fraud = vítima sem conhecimento. Mule Account = titular com participação ativa."},
+    {q:"Quando acionar o protocolo de proteção à vítima?",
+     opts:["Só após confirmação de perda financeira","Assim que houver indícios de comprometimento da identidade","Somente quando o cliente reportar","Após bloqueio automático do sistema"],
+     c:1,fb:"Proteção à vítima é proativa — indícios já são suficientes para acionar o protocolo."},
+    {q:"O que acontece quando o analista apresenta print comprovando o critério atendido?",
+     opts:["A contestação é arquivada","É julgada procedente — Quality reconhece o erro","É encaminhada ao M2 para decisão","É ignorada se tiver mais de 5 dias"],
+     c:1,fb:"Evidência clara = contestação procedente. O Quality reverte e registra para calibração."},
+  ],
+  "Victims Prevention":[
+    {q:"Qual é o principal objetivo do distrito Victims Prevention?",
+     opts:["Bloquear contas com movimentação suspeita","Identificar e proteger clientes legítimos manipulados por terceiros","Investigar histórico financeiro dos últimos 12 meses","Registrar transações acima de R$1.000"],
+     c:1,fb:"Victims Prevention protege clientes legítimos vítimas de golpes e engenharia social."},
+    {q:"Qual sinal aumenta o alerta em casos de Victims Prevention?",
+     opts:["PIX realizado no horário noturno","Cliente sendo instruído em tempo real por terceiro durante a transação","Primeiro acesso em novo dispositivo","Transação em cidade diferente da habitual"],
+     c:1,fb:"Manipulação em tempo real é o sinal mais crítico — cliente está sendo guiado ativamente."},
+    {q:"Como o scorecard avalia decisões quando o cliente agiu por engano?",
+     opts:["Cliente é tratado igual a fraudadores","A decisão considera o contexto de manipulação — proteção ao cliente é critério avaliado","O caso é arquivado automaticamente","O analista não precisa documentar MO"],
+     c:1,fb:"O contexto de manipulação é fundamental. Proteger a vítima e documentar o MO do golpista são critérios centrais."},
+    {q:"Qual é o canal oficial para abrir uma contestação?",
+     opts:["Slack direto para o analista de Quality","Portal Quality Requests via Jira Service Management","Formulário Google Forms por e-mail","Ticket no Databricks com a query do caso"],
+     c:1,fb:"Jira Quality Requests garante rastreabilidade, prazo de resposta e histórico estruturado."},
+  ],
+  "Gamers":[
+    {q:"Qual comportamento é típico de fraude no distrito Gamers?",
+     opts:["Jogadores fazendo compras de madrugada","Usar contas para lavar dinheiro via plataformas de jogos e itens digitais","Clientes com múltiplos dispositivos cadastrados","Alto volume de PIX para familiares"],
+     c:1,fb:"No universo Gamers o MO envolve uso de marketplaces de jogos para movimentar recursos."},
+    {q:"Qual evidência é mais relevante em casos do distrito Gamers?",
+     opts:["Gênero de jogo preferido pelo cliente","Padrão de transações em plataformas e marketplaces digitais inconsistente com histórico","Tempo médio de sessão no aplicativo","Número de amigos na plataforma de jogo"],
+     c:1,fb:"O padrão de movimentação em plataformas de jogos é a evidência central do MO Gamers."},
+    {q:"Por que o MO é especialmente crítico antes de bloquear em casos Gamers?",
+     opts:["Jogadores têm proteção especial por lei","Comportamentos de compra em jogos podem ser legítimos — o MO distingue uso real de fraude","O sistema de jogos é integrado ao scorecard","Jogadores raramente são alvos de fraude"],
+     c:1,fb:"Muitos comportamentos gamer são legítimos. O MO preciso distingue uso legítimo de fraude."},
+    {q:"O que significa NPS +55 para o Pack Quality?",
+     opts:["Zona Crítica — abaixo de 0","Zona de Aperfeiçoamento — 0 a +49","Zona de Excelência — +50 ou acima","Zona de Qualidade — +30 a +49"],
+     c:2,fb:"NPS +55 = Zona de Excelência (≥+50). Base sólida, mas 34% ainda não são promotores."},
+  ],
+  "Transactional":[
+    {q:"Qual padrão é mais indicativo de fraude no distrito Transactional?",
+     opts:["PIX para pessoas diferentes","Fracionamento de transferências para burlar limites com alta velocidade","Uso do app em horário comercial","Transações internacionais esporádicas"],
+     c:1,fb:"Fracionamento + alta velocidade = MO típico Transactional para burlar limites de detecção."},
+    {q:"Qual critério do scorecard é mais frequentemente esquecido em Transactional?",
+     opts:["Verificar saldo da conta","Registrar a comunicação ao cliente no sistema após a decisão","Confirmar o CPF do titular","Checar histórico de login"],
+     c:1,fb:"Registro da comunicação ao cliente é critério crítico — ausência gera NOK mesmo com decisão certa."},
+    {q:"O que deve constar obrigatoriamente na documentação de Transactional?",
+     opts:["Apenas decisão final e horário","MO identificado, evidências de fracionamento e registro de comunicação ao cliente","Nome do supervisor que aprovou","Estimativa de prejuízo evitado"],
+     c:1,fb:"Documentação completa: MO + evidências de fracionamento + comunicação ao cliente — 3 critérios independentes."},
+    {q:"O que as calibrações (Roda de Conversa) buscam alcançar?",
+     opts:["Punir analistas com mais erros","Alinhar interpretações dos critérios e reduzir divergências entre Quality e operação","Apresentar relatórios de performance individual","Substituir as monitorias mensais"],
+     c:1,fb:"Calibrações constroem alinhamento — reduzem contestações e fortalecem a parceria Quality-operação."},
+  ],
+};
+
+// ─────────────── ÁUDIO ───────────────
+let actx=null;
+function ac(){if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx;}
+function tn(f,t,d,v=0.18,tp='square'){
+  try{const a=ac(),o=a.createOscillator(),g=a.createGain();
+  o.connect(g);g.connect(a.destination);o.type=tp;o.frequency.value=f;
+  g.gain.setValueAtTime(v,a.currentTime+t);g.gain.linearRampToValueAtTime(0,a.currentTime+t+d);
+  o.start(a.currentTime+t);o.stop(a.currentTime+t+d);}catch(e){}}
+const SFX={
+  chomp:()=>{tn(660,'square',0,.04,.06);tn(880,0,.04,.06);},
+  correct:()=>{[523,659,784,1047].forEach((f,i)=>tn(f,i*.09,.18,.18,'triangle'));},
+  wrong:()=>{[220,196,174].forEach((f,i)=>tn(f,i*.12,.2,.14,'sawtooth'));},
+  ghost:()=>{[300,250,200].forEach((f,i)=>tn(f,i*.1,.18,.12,'sawtooth'));},
+  win:()=>{[523,587,659,784,880,1047].forEach((f,i)=>tn(f,i*.13,.22,.18,'triangle'));},
+  powerup:()=>{[330,392,523,659].forEach((f,i)=>tn(f,i*.08,.15,.2,'triangle'));},
+};
+// Background music loop
+let bgNodes=[];let bgPlaying=false;
+function startBG(){
+  if(bgPlaying)return;bgPlaying=true;
+  const notes=[
+    [220,.25],[0,.25],[261,.25],[0,.12],
+    [294,.25],[0,.12],[261,.25],[220,.5],[0,.25],
+    [196,.25],[0,.25],[220,.5],[0,.5],
+    [261,.25],[0,.12],[294,.25],[0,.12],[330,.25],[0,.12],[294,.25],[261,.5],[0,.5],
+  ];
+  const bass=[
+    [110,.5],[0,.5],[110,.5],[0,.5],
+    [98,.5],[0,.5],[110,.5],[0,.5],
+    [110,.5],[0,.5],[98,.5],[0,.5],
+    [110,.5],[0,.5],[130,.5],[0,.5],
+  ];
+  function scheduleLoop(){
+    if(!bgPlaying)return;
+    const a=ac();let t=a.currentTime+.05;
+    notes.forEach(([f,d])=>{if(f)tn(f,t-a.currentTime,d*.85,.06,'triangle');t+=d;});
+    let bt=a.currentTime+.05;
+    bass.forEach(([f,d])=>{if(f)tn(f,bt-a.currentTime,d*.7,.04,'sawtooth');bt+=d;});
+    const total=notes.reduce((s,[,d])=>s+d,0);
+    setTimeout(scheduleLoop,(total-.1)*1000);
+  }
+  scheduleLoop();
+}
+function stopBG(){bgPlaying=false;}
+
+// ─────────────── LABIRINTO ───────────────
+// 0=livre 1=parede 2=ponto 3=pista(?) 4=spawn-fantasma 9=pac-start
+const T=[
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,3,2,2,2,2,2,2,2,2,2,2,3,1],
+  [1,2,1,1,2,1,1,1,1,2,1,1,2,1],
+  [1,2,1,1,2,1,1,1,1,2,1,1,2,1],
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  [1,2,1,1,2,1,4,4,1,2,1,1,2,1],
+  [1,2,1,1,2,1,0,0,1,2,1,1,2,1],
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  [1,2,1,1,2,1,1,1,1,2,1,1,2,1],
+  [1,2,1,1,2,2,2,2,2,2,1,1,2,1],
+  [1,2,2,2,2,2,1,1,2,2,2,2,2,1],
+  [1,3,1,1,2,2,1,1,2,2,1,1,3,1],
+  [1,2,2,2,2,2,2,9,2,2,2,2,2,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+const ROWS=14,COLS=14;
+
+// ─────────────── ESTADO ───────────────
+let pname='',pdistrict='';
+let score=0,lives=3,correct=0,answered=0;
+let maze=[],dots=0,dotsTotal=0;
+let qs=[],qi=0;
+let running=false,paused=false;
+let raf=null,lt=0;
+let pmove=0,gmove=0,invt=0;
+let pac={},ghosts=[];
+let qAnswered=false;
+
+// CANVAS
+const cv=document.getElementById('gc');
+const cx=cv.getContext('2d');
+// Responsive tile size
+function calcTile(){
+  const maxW=Math.min(window.innerWidth,560);
+  const maxH=window.innerHeight-120;
+  return Math.floor(Math.min(maxW/COLS,maxH/ROWS));
+}
+let TILE=calcTile();
+function resizeCanvas(){
+  TILE=calcTile();
+  cv.width=COLS*TILE;cv.height=ROWS*TILE;
+  document.querySelectorAll('#hud,#gui > div:last-child').forEach(el=>{
+    el.style.maxWidth=cv.width+'px';el.style.width=cv.width+'px';
+  });
+}
+
+// ─────────────── HELPERS ───────────────
+function go(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));
+  const el=document.getElementById(id);if(el)el.classList.add('on');
+}
+function selD(btn,d){
+  document.querySelectorAll('.dbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');pdistrict=d;
+  document.getElementById('dconf').textContent='✓ PERGUNTAS FILTRADAS: '+d.toUpperCase();
+}
+function tryStart(){
+  const n=document.getElementById('pname').value.trim();
+  const err=document.getElementById('nerr');
+  if(!n){err.textContent='INFORME SEU NOME!';return;}
+  if(!pdistrict){err.textContent='SELECIONE UM DISTRITO!';return;}
+  err.textContent='';pname=n;startGame();
+}
+function setDir(dx,dy){pac.ndx=dx;pac.ndy=dy;}
+function updHUD(){
+  document.getElementById('hsc').textContent=score;
+  document.getElementById('hlv').textContent='♥'.repeat(lives)+'♡'.repeat(Math.max(0,3-lives));
+  document.getElementById('hdots').textContent=dots;
+}
+function floatMsg(txt,color='#ffff00'){
+  const el=document.getElementById('floatmsg');
+  el.textContent=txt;el.style.color=color;el.style.opacity='1';
+  setTimeout(()=>el.style.opacity='0',900);
+}
+
+// ─────────────── INICIALIZAÇÃO ───────────────
+function startGame(){
+  go('__none__');
+  const gui=document.getElementById('gui');
+  gui.style.display='flex';
+  document.getElementById('hdi').textContent=pdistrict.toUpperCase();
+  document.getElementById('hname').textContent=pname;
+  resizeCanvas();
+  score=0;lives=3;correct=0;answered=0;invt=0;
+  initMaze();
+  updHUD();
+  // shuffle questions
+  qs=[...DQ[pdistrict]];
+  for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
+  qi=0;
+  running=true;paused=false;pmove=0;gmove=0;lt=0;
+  startBG();
+  // show dpad on touch devices
+  if('ontouchstart' in window)document.getElementById('dpad').style.display='block';
+  if(raf)cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(loop);
+}
+function restart(){
+  go('__none__');
+  document.getElementById('gui').style.display='flex';
+  score=0;lives=3;correct=0;answered=0;invt=0;
+  initMaze();updHUD();
+  qs=[...DQ[pdistrict]];
+  for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
+  qi=0;
+  running=true;paused=false;pmove=0;gmove=0;lt=0;
+  startBG();
+  if(raf)cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(loop);
+}
+function initMaze(){
+  maze=T.map(r=>[...r]);dots=0;dotsTotal=0;
+  // find pac start
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    if(maze[r][c]===9){pac={x:c,y:r,dx:0,dy:0,ndx:1,ndy:0,anim:0};maze[r][c]=0;}
+    if(maze[r][c]===2||maze[r][c]===3)dotsTotal++;
+  }
+  dots=dotsTotal;
+  ghosts=[
+    {x:6,y:5,dx:1,dy:0,px:6,py:5,color:'#ff0000',name:'NOK',mode:'chase'},
+    {x:7,y:5,dx:-1,dy:0,px:7,py:5,color:'#ffb8ff',name:'ERRO',mode:'chase'},
+    {x:6,y:6,dx:0,dy:1,px:6,py:6,color:'#00ffff',name:'BUG',mode:'scatter'},
+    {x:7,y:6,dx:0,dy:-1,px:7,py:6,color:'#ffb852',name:'SKIP',mode:'scatter'},
+  ];
+}
+
+// ─────────────── MOVIMENTO ───────────────
+function canGo(x,y){return x>=0&&x<COLS&&y>=0&&y<ROWS&&maze[y][x]!==1;}
+
+function movePac(){
+  // Try to turn
+  const nx=pac.x+pac.ndx,ny=pac.y+pac.ndy;
+  if(canGo(nx,ny)){pac.dx=pac.ndx;pac.dy=pac.ndy;}
+  // Move forward
+  const mx=pac.x+pac.dx,my=pac.y+pac.dy;
+  if(canGo(mx,my)){pac.x=mx;pac.y=my;}
+  pac.anim++;
+  // Eat
+  const cell=maze[pac.y][pac.x];
+  if(cell===2){maze[pac.y][pac.x]=0;score+=10;dots--;updHUD();SFX.chomp();if(dots<=0)winGame();}
+  else if(cell===3){maze[pac.y][pac.x]=0;score+=50;dots--;updHUD();SFX.powerup();floatMsg('PISTA!','#00ff88');triggerQ();}
+}
+
+function moveGhost(g){
+  const dirs=[{dx:1,dy:0},{dx:-1,dy:0},{dx:0,dy:1},{dx:0,dy:-1}];
+  // Don't reverse unless forced
+  let opts=dirs.filter(d=>canGo(g.x+d.dx,g.y+d.dy)&&!(d.dx===-g.dx&&d.dy===-g.dy));
+  if(!opts.length)opts=dirs.filter(d=>canGo(g.x+d.dx,g.y+d.dy));
+  if(!opts.length)return;
+  let chosen;
+  if(g.mode==='chase'&&Math.random()<0.7){
+    opts.sort((a,b)=>{
+      const da=Math.abs((g.x+a.dx)-pac.x)+Math.abs((g.y+a.dy)-pac.y);
+      const db=Math.abs((g.x+b.dx)-pac.x)+Math.abs((g.y+b.dy)-pac.y);
+      return da-db;
+    });
+    chosen=opts[0];
+  }else{
+    chosen=opts[Math.floor(Math.random()*opts.length)];
+  }
+  g.dx=chosen.dx;g.dy=chosen.dy;
+  g.px=g.x;g.py=g.y;
+  g.x+=g.dx;g.y+=g.dy;
+}
+
+function checkGhosts(){
+  if(invt>0)return;
+  ghosts.forEach(g=>{
+    if(g.x===pac.x&&g.y===pac.y){
+      SFX.ghost();lives=Math.max(0,lives-1);updHUD();
+      invt=3500;floatMsg(g.name+'!','#ff4444');
+      pac.x=7;pac.y=12;pac.dx=0;pac.dy=0;
+      if(lives<=0)gameOver();
+    }
+  });
+}
+
+// ─────────────── PERGUNTAS ───────────────
+function triggerQ(){
+  paused=true;
+  const q=qs[qi%qs.length];qi++;
+  qAnswered=false;
+  document.getElementById('qtext').textContent=q.q;
+  const el=document.getElementById('qopts');el.innerHTML='';
+  q.opts.forEach((o,i)=>{
+    const b=document.createElement('button');b.className='qopt';
+    b.innerHTML=`<span style="color:#ffff00;min-width:18px">${'ABCD'[i]}</span><span>${o}</span>`;
+    b.onclick=()=>answerQ(i,b,q);el.appendChild(b);
+  });
+  document.getElementById('qfb').style.display='none';
+  document.getElementById('qnext').style.display='none';
+  document.getElementById('qover').classList.add('on');
+}
+function answerQ(chosen,btn,q){
+  if(qAnswered)return;qAnswered=true;answered++;
+  const ok=chosen===q.c;
+  document.querySelectorAll('.qopt').forEach((b,i)=>{
+    b.disabled=true;
+    if(i===q.c)b.classList.add('ok');
+    else if(i===chosen&&!ok)b.classList.add('no');
+  });
+  const fb=document.getElementById('qfb');
+  fb.className='qfb '+(ok?'ok':'no');
+  fb.textContent=(ok?'✓ CORRETO! ':'✗ INCORRETO! ')+q.fb;
+  fb.style.display='block';
+  if(ok){correct++;score+=100;updHUD();SFX.correct();floatMsg('+100!','#00ff88');}
+  else{lives=Math.max(0,lives-1);updHUD();SFX.wrong();if(lives<=0){closeQ();gameOver();return;}}
+  document.getElementById('qnext').style.display='inline-block';
+}
+function closeQ(){
+  document.getElementById('qover').classList.remove('on');
+  paused=false;if(lives<=0)gameOver();
+}
+
+// ─────────────── WIN / LOSE ───────────────
+function gameOver(){
+  running=false;stopBG();
+  document.getElementById('gui').style.display='none';
+  document.getElementById('dpad').style.display='none';
+  document.getElementById('osc').textContent=score;
+  document.getElementById('oacc').textContent=correct+'/'+answered;
+  go('s-over');
+}
+function winGame(){
+  running=false;stopBG();SFX.win();
+  document.getElementById('gui').style.display='none';
+  document.getElementById('dpad').style.display='none';
+  document.getElementById('wsc').textContent=score;
+  document.getElementById('wacc').textContent=correct;
+  document.getElementById('wtot').textContent=answered;
+  const pct=answered>0?Math.round(correct/answered*100):0;
+  const rank=pct>=90?'🥇 DETETIVE LENDÁRIO':pct>=75?'🥈 INVESTIGADOR SÊNIOR':pct>=50?'🥉 ANALISTA CERTIFICADO':'📋 INVESTIGADOR JÚNIOR';
+  document.getElementById('wrank').textContent=rank+'\n'+pct+'% DE ACERTOS\nSCORE: '+score;
+  go('s-win');
+}
+
+// ─────────────── LOOP ───────────────
+// Velocidades separadas e progressivas
+const PAC_BASE=200;   // ms por célula — mais lento = mais jogável
+const GHOST_BASE=380; // fantasmas mais lentos que pac
+
+function loop(ts){
+  if(!running)return;
+  if(!lt)lt=ts;
+  const dt=Math.min(ts-lt,80);lt=ts; // cap dt para evitar saltos
+  if(!paused){
+    if(invt>0)invt-=dt;
+    pmove+=dt;gmove+=dt;
+    // Pac move
+    if(pmove>=PAC_BASE){pmove=0;movePac();}
+    // Ghost move (um por vez em turnos diferentes)
+    if(gmove>=GHOST_BASE){
+      gmove=0;
+      ghosts.forEach(moveGhost);
+      checkGhosts();
+    }
+  }
+  draw();
+  raf=requestAnimationFrame(loop);
+}
+
+// ─────────────── DRAW ───────────────
+function draw(){
+  cx.fillStyle='#000';cx.fillRect(0,0,cv.width,cv.height);
+  const T=TILE;
+  // Maze
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const x=c*T,y=r*T,cell=maze[r][c];
+      if(cell===1){
+        // Wall with inner glow
+        cx.fillStyle='#0000cc';cx.fillRect(x,y,T,T);
+        cx.strokeStyle='#2222ff';cx.lineWidth=2;
+        cx.strokeRect(x+1,y+1,T-2,T-2);
+        // Corner details
+        cx.fillStyle='#3333aa';cx.fillRect(x+4,y+4,T-8,T-8);
+      }else if(cell===2){
+        // Dot
+        cx.fillStyle='#ffddaa';cx.shadowColor='#ffddaa';cx.shadowBlur=4;
+        cx.beginPath();cx.arc(x+T/2,y+T/2,T*0.1,0,Math.PI*2);cx.fill();
+        cx.shadowBlur=0;
+      }else if(cell===3){
+        // Power dot — pulsing ?
+        const pulse=Math.sin(Date.now()/250)*T*0.08;
+        cx.fillStyle='#00ff88';cx.shadowColor='#00ff88';cx.shadowBlur=12+pulse;
+        cx.beginPath();cx.arc(x+T/2,y+T/2,T*0.22+pulse,0,Math.PI*2);cx.fill();
+        cx.shadowBlur=0;
+        cx.fillStyle='#000';cx.font=`bold ${Math.round(T*0.28)}px monospace`;
+        cx.textAlign='center';cx.textBaseline='middle';
+        cx.fillText('?',x+T/2,y+T/2+1);
+      }
+    }
+  }
+
+  // Pac-Man — smooth mouth animation
+  const pw=pac.x*T+T/2,ph=pac.y*T+T/2;
+  const mouth=(Math.sin(pac.anim*0.55)*0.22+0.06)*Math.PI;
+  let rot=0;
+  if(pac.dx===1)rot=0;
+  else if(pac.dx===-1)rot=Math.PI;
+  else if(pac.dy===-1)rot=-Math.PI/2;
+  else if(pac.dy===1)rot=Math.PI/2;
+
+  const flash=invt>0&&Math.floor(invt/140)%2===0;
+  if(!flash){
+    cx.save();cx.translate(pw,ph);cx.rotate(rot);
+    cx.fillStyle='#ffff00';cx.shadowColor='#ffff00';cx.shadowBlur=T*0.3;
+    cx.beginPath();cx.moveTo(0,0);cx.arc(0,0,T/2-2,mouth,Math.PI*2-mouth);cx.closePath();cx.fill();
+    cx.shadowBlur=0;
+    // Eye
+    cx.fillStyle='#000';cx.beginPath();cx.arc(T*0.08,-T*0.18,T*0.07,0,Math.PI*2);cx.fill();
+    cx.restore();
+  }
+
+  // Ghosts
+  ghosts.forEach(g=>{
+    const gx=g.x*T,gy=g.y*T;
+    cx.fillStyle=g.color;cx.shadowColor=g.color;cx.shadowBlur=6;
+    const r2=T/2-3;
+    cx.beginPath();
+    cx.arc(gx+T/2,gy+T/2-2,r2,Math.PI,0);
+    cx.lineTo(gx+T-3,gy+T-4);
+    const ww=(T-6)/3;
+    for(let i=3;i>=0;i--){cx.lineTo(gx+3+i*ww,gy+T-4+(i%2===0?5:-3));}
+    cx.closePath();cx.fill();
+    cx.shadowBlur=0;
+    // Eyes
+    cx.fillStyle='#fff';
+    cx.beginPath();cx.ellipse(gx+T/2-T*0.14,gy+T/2-T*0.12,T*0.12,T*0.15,0,0,Math.PI*2);cx.fill();
+    cx.beginPath();cx.ellipse(gx+T/2+T*0.14,gy+T/2-T*0.12,T*0.12,T*0.15,0,0,Math.PI*2);cx.fill();
+    cx.fillStyle='#00f';
+    cx.beginPath();cx.arc(gx+T/2-T*0.08,gy+T/2-T*0.1,T*0.07,0,Math.PI*2);cx.fill();
+    cx.beginPath();cx.arc(gx+T/2+T*0.2,gy+T/2-T*0.1,T*0.07,0,Math.PI*2);cx.fill();
+    // Name
+    cx.fillStyle=g.color;cx.font=`${Math.max(6,T*0.18)}px monospace`;
+    cx.textAlign='center';cx.shadowBlur=0;
+    cx.fillText(g.name,gx+T/2,gy+T-2);
+  });
+
+  // Pac name
+  cx.fillStyle='rgba(255,255,0,0.5)';
+  cx.font=`${Math.max(7,T*0.2)}px monospace`;
+  cx.textAlign='left';
+  cx.fillText(pname,6,cv.height-5);
+}
+
+// ─────────────── INPUT ───────────────
+document.addEventListener('keydown',e=>{
+  const m={ArrowUp:{dx:0,dy:-1},ArrowDown:{dx:0,dy:1},ArrowLeft:{dx:-1,dy:0},ArrowRight:{dx:1,dy:0}};
+  if(m[e.key]){e.preventDefault();pac.ndx=m[e.key].dx;pac.ndy=m[e.key].dy;}
+});
+let tx=0,ty=0;
+document.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+document.addEventListener('touchend',e=>{
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.abs(dx)>30||Math.abs(dy)>30){
+    if(Math.abs(dx)>Math.abs(dy)){pac.ndx=dx>0?1:-1;pac.ndy=0;}
+    else{pac.ndy=dy>0?1:-1;pac.ndx=0;}
+  }
+},{passive:true});
+window.addEventListener('resize',()=>{if(running||document.getElementById('gui').style.display!=='none')resizeCanvas();});
+</script>
+</body>
+</html>
